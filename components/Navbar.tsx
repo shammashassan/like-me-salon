@@ -1,9 +1,10 @@
 "use client";
 
+import React from "react";
 import Link from "next/link";
+import { motion, useScroll, useTransform } from "framer-motion";
 import { Logo } from "@/components/Logo";
 import { Menu, X } from "lucide-react";
-import React from "react";
 
 const menuItems = [
   { name: "Services", href: "#services" },
@@ -14,12 +15,28 @@ const menuItems = [
 
 export const Navbar = () => {
   const [menuState, setMenuState] = React.useState(false);
+  const { scrollY } = useScroll();
+
+  // The hero scroll sequence spans 2*vh pixels (the spacer div in Hero.tsx).
+  // Blur/bg should only kick in once the section below fully overlaps the hero.
+  // We use a lazy-computed ref so we always get the correct vh at mount time.
+  const heroScrollEnd = typeof window !== "undefined" ? window.innerHeight * 2 : 1600;
+  const blurStart = heroScrollEnd;       // start transitioning right at the overlap
+  const blurEnd = heroScrollEnd + 200; // complete the transition over 200px
+
+  const bgOpacity = useTransform(scrollY, [blurStart, blurEnd], [0, 0.85]);
+  const blurValue = useTransform(scrollY, [blurStart, blurEnd], [0, 20]);
+  const borderOpacity = useTransform(scrollY, [blurStart, blurEnd], [0, 0.08]);
 
   return (
-    <header className="fixed top-0 left-0 right-0 z-50">
-      <nav
-        data-state={menuState && "active"}
-        className="bg-background/20 border-b border-white/5 backdrop-blur-2xl"
+    <header className="fixed top-0 left-0 right-0 z-100">
+      <motion.nav
+        style={{
+          backgroundColor: useTransform(bgOpacity, (v) => `rgba(0, 0, 0, ${v})`),
+          backdropFilter: useTransform(blurValue, (v) => `blur(${v}px)`),
+          borderColor: useTransform(borderOpacity, (v) => `rgba(255, 255, 255, ${v})`),
+        }}
+        className="border-b transition-all duration-500 ease-out"
       >
         <div className="mx-auto max-w-7xl px-6 transition-all duration-300">
           <div className="relative flex items-center justify-between py-4">
@@ -81,7 +98,7 @@ export const Navbar = () => {
             </div>
           )}
         </div>
-      </nav>
+      </motion.nav>
     </header>
   );
 };

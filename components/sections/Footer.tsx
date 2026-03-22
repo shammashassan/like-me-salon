@@ -8,7 +8,7 @@ export function Footer() {
   return (
     <footer className="bg-black pt-24 pb-12 border-t border-white/5">
       <div className="container mx-auto px-6">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-16 mb-24">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-16 mb-24">
           <div className="space-y-8">
             <Link href="/" className="flex items-center gap-2 group">
               <div className="w-10 h-10 bg-primary rounded-full flex items-center justify-center gold-glow">
@@ -55,15 +55,6 @@ export function Footer() {
                 <span className="text-slate-400 text-sm font-light">studio@likeme.salon</span>
               </li>
             </ul>
-          </div>
-
-          <div>
-            <h4 className="text-sm font-black uppercase tracking-[0.2em] text-white mb-8">The Gazette</h4>
-            <p className="text-slate-400 text-sm font-light mb-6">Subscribe for exclusive styling invitations and transformation updates.</p>
-            <div className="relative">
-              <input className="w-full bg-white/5 border border-white/10 rounded-full py-4 px-6 text-sm focus:border-primary outline-none transition-all placeholder:text-slate-700" placeholder="Your Email" />
-              <button className="absolute right-2 top-2 bottom-2 bg-primary text-black px-6 rounded-full text-[10px] font-black uppercase tracking-widest hover:bg-white transition-colors">Join</button>
-            </div>
           </div>
         </div>
 
