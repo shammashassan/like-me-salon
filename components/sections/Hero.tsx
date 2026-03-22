@@ -1,19 +1,22 @@
 "use client";
 
 import { motion, useScroll, useMotionValueEvent, useTransform } from "framer-motion";
-import { useState, useEffect, useCallback } from "react";
+import { useEffect, useCallback, useRef } from "react";
 import { ArrowDown, Scissors, Sparkles } from "lucide-react";
 import { useLenis } from "lenis/react";
 
 export function Hero() {
   const { scrollY } = useScroll();
-  const [frame, setFrame] = useState(1);
   const lenis = useLenis();
   const opacity = useTransform(scrollY, [0, 400], [1, 0]);
   const headingX = useTransform(scrollY, [0, 400], [0, 150]);
   const subHeadingX = useTransform(scrollY, [0, 400], [0, -150]);
   const buttonsY = useTransform(scrollY, [0, 400], [0, 100]);
   const floatingY = useTransform(scrollY, [0, 400], [0, -50]);
+
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const imagesRef = useRef<HTMLImageElement[]>([]);
+  const frameRef = useRef(1);
 
   const scrollToSection = useCallback((id: string) => {
     const el = document.getElementById(id);
@@ -25,26 +28,135 @@ export function Hero() {
     }
   }, [lenis]);
 
+  useEffect(() => {
+    let isCancelled = false;
+    const images: HTMLImageElement[] = [];
+    imagesRef.current = images;
+
+    const drawFrame = (frameIndex: number) => {
+      if (!canvasRef.current || !images[frameIndex]) return;
+      
+      const canvas = canvasRef.current;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+
+      const img = images[frameIndex];
+      if (!img.complete || img.naturalWidth === 0) return;
+
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const displayWidth = rect.width * dpr;
+      const displayHeight = rect.height * dpr;
+      
+      if (canvas.width !== displayWidth || canvas.height !== displayHeight) {
+        canvas.width = displayWidth;
+        canvas.height = displayHeight;
+      }
+      
+      // Mimic object-cover object-[25%_center]
+      const canvasRatio = canvas.width / canvas.height;
+      const imgRatio = img.naturalWidth / img.naturalHeight;
+      
+      let drawWidth, drawHeight, drawX, drawY;
+      
+      if (canvasRatio > imgRatio) {
+        // Canvas is wider than image: scale to width
+        drawWidth = canvas.width;
+        drawHeight = canvas.width / imgRatio;
+        drawX = 0;
+        drawY = (canvas.height - drawHeight) / 2;
+      } else {
+        // Image is wider than canvas: scale to height
+        drawHeight = canvas.height;
+        drawWidth = canvas.height * imgRatio;
+        drawY = 0;
+        // align 25% of image with 25% of canvas horizontally
+        drawX = (canvas.width * 0.25) - (drawWidth * 0.25);
+      }
+
+      // Instead of clearRect, we completely overwrite the image dimensions anyway.
+      // But clearing helps with transparent edge cases just in case
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, drawX, drawY, drawWidth, drawHeight);
+    };
+
+    // Attach to global for access inside motion event without re-dependency
+    (window as any).__heroDrawFrame = drawFrame;
+
+    const loadImages = async () => {
+      // Create a priority array: load every 5th frame first for a "low res" pass
+      // This way if they scroll fast, they get at least some frames loaded.
+      const priorityFrames: number[] = [];
+      const normalFrames: number[] = [];
+      for (let i = 1; i <= 240; i++) {
+        if (i % 5 === 0 || i === 1 || i === 240) {
+           priorityFrames.push(i);
+        } else {
+           normalFrames.push(i);
+        }
+      }
+      
+      const loadImg = (i: number) => {
+         return new Promise((resolve) => {
+            const img = new Image();
+            img.src = `/hero-sequence/ezgif-frame-${String(i).padStart(3, '0')}.jpg`;
+            img.onload = () => { images[i] = img; resolve(null); };
+            img.onerror = () => resolve(null); // Continue on error
+         });
+      };
+
+      // Load priority frames in batches of 4 to prevent network clogging
+      for (let i = 0; i < priorityFrames.length; i += 4) {
+         if (isCancelled) return;
+         await Promise.all(priorityFrames.slice(i, i + 4).map(loadImg));
+         // Optional: update the view if new useful frame comes in during initial load
+         (window as any).__heroDrawFrame?.(frameRef.current);
+      }
+
+      // Load rest in batches of 4
+      for (let i = 0; i < normalFrames.length; i += 4) {
+         if (isCancelled) return;
+         await Promise.all(normalFrames.slice(i, i + 4).map(loadImg));
+         (window as any).__heroDrawFrame?.(frameRef.current);
+      }
+    };
+
+    loadImages();
+
+    const onResize = () => requestAnimationFrame(() => drawFrame(frameRef.current));
+    window.addEventListener("resize", onResize);
+
+    return () => {
+      isCancelled = true;
+      window.removeEventListener("resize", onResize);
+      delete (window as any).__heroDrawFrame;
+    };
+  }, []);
+
   useMotionValueEvent(scrollY, "change", (latestPixels) => {
     if (typeof window === "undefined") return;
     const vh = window.innerHeight;
     const progress = Math.min(1, Math.max(0, latestPixels / (vh * 2)));
     const newFrame = Math.round(progress * 239) + 1;
-    setFrame(newFrame);
-  });
-
-  useEffect(() => {
-    const preloadImages = async () => {
-      for (let i = 1; i <= 240; i++) {
-        const img = new Image();
-        img.src = `/hero-sequence/ezgif-frame-${String(i).padStart(3, '0')}.jpg`;
-        if (i % 10 === 0) {
-          await new Promise(r => setTimeout(r, 10));
-        }
+    
+    frameRef.current = newFrame;
+    
+    if ((window as any).__heroDrawFrame) {
+      // Find the closest loaded frame looking backwards
+      let targetFrame = newFrame;
+      const images = imagesRef.current;
+      
+      while (targetFrame > 1 && !images[targetFrame]) {
+        targetFrame--; // Fallback to last loaded frame
       }
-    };
-    preloadImages();
-  }, []);
+      
+      requestAnimationFrame(() => {
+        if (images[targetFrame]) {
+          (window as any).__heroDrawFrame(targetFrame);
+        }
+      });
+    }
+  });
 
   return (
     <>
@@ -56,10 +168,9 @@ export function Hero() {
         <div className="absolute inset-0 z-0 bg-background">
           <div className="absolute inset-0 bg-black/10 z-10 pointer-events-none" />
           <div className="absolute inset-0 bg-linear-to-b from-transparent via-background/20 to-background z-20 pointer-events-none" />
-          <img
-            src={`/hero-sequence/ezgif-frame-${String(frame).padStart(3, '0')}.jpg`}
-            alt="Hero background sequence"
-            className="w-full h-full object-cover object-[25%_center]"
+          <canvas
+            ref={canvasRef}
+            className="w-full h-full block"
           />
         </div>
 
